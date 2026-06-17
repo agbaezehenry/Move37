@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Linden Renewable Energy — PO &amp; Budget Health Dashboard</title>
+<style>
+  :root{
+    --bg:#eef2f7; --card:#ffffff; --ink:#0f1b2d; --muted:#5b6b80; --line:#e2e8f0;
+    --navy:#1e3a5f; --teal:#0f766e; --accent:#2563eb;
+    --red:#dc2626; --amber:#f59e0b; --green:#16a34a; --redDeep:#7f1d1d;
+    --shadow:0 1px 2px rgba(16,24,40,.06), 0 4px 16px rgba(16,24,40,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg); color:var(--ink); line-height:1.45; -webkit-font-smoothing:antialiased;
+  }
+  header.app{
+    background:linear-gradient(135deg,var(--navy),#0b2236); color:#fff;
+    padding:18px 26px; box-shadow:var(--shadow);
+  }
+  header.app h1{margin:0;font-size:20px;letter-spacing:.2px}
+  header.app .sub{margin-top:3px;font-size:12.5px;color:#b9c7da}
+  .wrap{max-width:1320px;margin:0 auto;padding:18px}
+  .toolbar{
+    background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+    padding:14px 16px;margin-bottom:16px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;
+  }
+  .dz{
+    flex:1 1 300px;min-width:260px;border:1.5px dashed #b6c2d4;border-radius:10px;
+    padding:12px 14px;display:flex;gap:10px;align-items:center;cursor:pointer;transition:.15s;background:#f8fafc;
+  }
+  .dz:hover,.dz.drag{border-color:var(--accent);background:#eef4ff}
+  .dz .ic{font-size:22px}
+  .dz .t{font-size:13px;font-weight:600}
+  .dz .h{font-size:11.5px;color:var(--muted)}
+  .btn{
+    border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;
+    padding:9px 13px;font-size:13px;font-weight:600;cursor:pointer;transition:.12s;white-space:nowrap;
+  }
+  .btn:hover{border-color:var(--accent);color:var(--accent)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn.primary:hover{filter:brightness(1.06);color:#fff}
+  .ctrl{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+  .ctrl input[type=number]{width:62px;padding:6px 7px;border:1px solid var(--line);border-radius:7px;font-size:13px}
+  .ctrl input[type=search]{padding:7px 9px;border:1px solid var(--line);border-radius:7px;font-size:13px;min-width:160px}
+  .badge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;letter-spacing:.3px}
+  .badge.demo{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+  .badge.live{background:#dcfce7;color:#166534;border:1px solid #86efac}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:13px 15px}
+  .kpi .k{font-size:11.5px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+  .kpi .v{font-size:23px;font-weight:750;margin-top:4px;letter-spacing:-.3px}
+  .kpi .d{font-size:11.5px;color:var(--muted);margin-top:2px}
+  .kpi.good .v{color:var(--green)} .kpi.warn .v{color:var(--amber)} .kpi.bad .v{color:var(--red)}
+
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:14px 16px 16px;overflow:hidden}
+  .card h3{margin:0 0 2px;font-size:14.5px}
+  .card .desc{font-size:11.5px;color:var(--muted);margin:0 0 10px}
+  .span12{grid-column:span 12} .span8{grid-column:span 8} .span6{grid-column:span 6}
+  .span5{grid-column:span 5} .span7{grid-column:span 7} .span4{grid-column:span 4}
+  @media(max-width:980px){.grid > *{grid-column:span 12 !important}}
+  .scrolly{max-height:520px;overflow:auto}
+  svg{display:block;width:100%;height:auto;font-family:inherit}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:var(--muted)}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+
+  table.rag{width:100%;border-collapse:collapse;font-size:12.5px}
+  table.rag th,table.rag td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  table.rag th{position:sticky;top:0;background:#f8fafc;cursor:pointer;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;z-index:1}
+  table.rag th:hover{color:var(--accent)}
+  table.rag td.l,table.rag th.l{text-align:left}
+  table.rag tbody tr:hover{background:#f8fafc}
+  table.rag tfoot td{font-weight:750;border-top:2px solid var(--ink);background:#f8fafc}
+  .pill{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:#fff}
+  .pill.R{background:var(--red)} .pill.A{background:var(--amber)} .pill.G{background:var(--green)} .pill.X{background:var(--redDeep)}
+  .pill.disc{background:#e2e8f0;color:#334155;font-weight:600}
+  .muted{color:var(--muted)}
+  footer.app{max-width:1320px;margin:8px auto 30px;padding:0 18px;font-size:12px;color:var(--muted)}
+  footer.app code{background:#e8edf3;padding:1px 5px;border-radius:4px;font-size:11.5px}
+  .note{font-size:11.5px;color:var(--muted);margin-top:6px}
+  details{margin-top:8px} summary{cursor:pointer;font-weight:600;font-size:12.5px;color:var(--navy)}
+  @media print{
+    body{background:#fff} .toolbar,.dz,.btn{display:none !important}
+    header.app{background:#1e3a5f !important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .card,.kpi{box-shadow:none;break-inside:avoid}
+    *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .scrolly{max-height:none;overflow:visible}
+  }
+</style>
+</head>
+<body>
+<header class="app">
+  <h1>Linden Renewable Energy — PO &amp; Budget Health Dashboard</h1>
+  <div class="sub">Subcontractor purchase-order tracker · committed vs budget · invoiced-to-date · PO headroom &amp; RAG status</div>
+</header>
+
+<div class="wrap">
+  <div class="toolbar">
+    <label class="dz" id="dz">
+      <span class="ic">📂</span>
+      <span><span class="t">Load your Book3.csv</span><br><span class="h">Click to choose, or drag &amp; drop a CSV here</span></span>
+      <input type="file" id="file" accept=".csv,text/csv" hidden>
+    </label>
+    <button class="btn" id="pasteBtn">📋 Paste CSV</button>
+    <button class="btn" id="demoBtn">▶ Load demo data</button>
+    <span class="badge demo" id="srcBadge">DEMO DATA</span>
+    <span style="flex:1"></span>
+    <div class="ctrl">Budget amber &lt; <input type="number" id="thBudget" value="5" step="0.5">%</div>
+    <div class="ctrl">Headroom amber &lt; <input type="number" id="thHeadroom" value="15" step="0.5">%</div>
+    <input type="search" id="search" placeholder="Filter packages…">
+    <button class="btn" id="csvOut">⬇ Cleaned CSV</button>
+    <button class="btn primary" id="printBtn">🖨 Export / Print</button>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="card span7">
+      <h3>PO Headroom % by Package</h3>
+      <p class="desc">Remaining balance on each PO before it reaches its committed value &nbsp;·&nbsp; <b>(Committed − Invoiced) ÷ Committed</b>. Negative = over-invoiced against the commitment.</p>
+      <div class="scrolly" id="c_headroomPct"></div>
+    </div>
+
+    <div class="card span5">
+      <h3>Invoiced to Date by Discipline</h3>
+      <p class="desc">Cumulative amount invoiced, grouped into the four delivery disciplines (+ Other).</p>
+      <div id="c_disc"></div>
+      <div class="legend" id="l_disc"></div>
+      <div class="note">Discipline is auto-classified from the line-item name by keyword. See methodology at the foot of the page.</div>
+    </div>
+
+    <div class="card span12">
+      <h3>Budget Health — New SOV Budget vs Current Committed</h3>
+      <p class="desc">Committed PO value against the approved Schedule-of-Values budget per package. The committed bar is shaded by <b>RAG</b>: <span class="pill G">Green</span> comfortable headroom, <span class="pill A">Amber</span> tight, <span class="pill R">Red</span> committed over budget (overspent).</p>
+      <div class="scrolly" id="c_budget"></div>
+    </div>
+
+    <div class="card span4">
+      <h3>Budget RAG Status</h3>
+      <p class="desc">Packages by committed-vs-budget status.</p>
+      <div id="c_ragB"></div>
+      <div class="legend" id="l_ragB"></div>
+    </div>
+    <div class="card span4">
+      <h3>PO Headroom RAG Status</h3>
+      <p class="desc">Packages by invoiced-vs-committed status.</p>
+      <div id="c_ragP"></div>
+      <div class="legend" id="l_ragP"></div>
+    </div>
+    <div class="card span4">
+      <h3>Budget Variance % by Package</h3>
+      <p class="desc"><b>(Budget − Committed) ÷ Budget</b>. Negative bars = committed exceeds budget.</p>
+      <div class="scrolly" id="c_budVarPct"></div>
+    </div>
+
+    <div class="card span7">
+      <h3>Budget vs Committed vs Invoiced by Package</h3>
+      <p class="desc">Full financial picture per package: approved budget, committed PO, and invoiced-to-date side by side.</p>
+      <div class="scrolly" id="c_three"></div>
+    </div>
+
+    <div class="card span5">
+      <h3>PO Headroom ($) by Package</h3>
+      <p class="desc">Dollar value remaining to invoice against each commitment.</p>
+      <div class="scrolly" id="c_headroomAbs"></div>
+    </div>
+
+    <div class="card span7">
+      <h3>Cumulative Billed to Date</h3>
+      <p class="desc">Total billed-to-date snapshots (project total &amp; by discipline) across the monthly series.</p>
+      <div id="c_line"></div>
+      <div class="legend" id="l_line"></div>
+    </div>
+
+    <div class="card span5">
+      <h3>Monthly Billing Movement by Discipline</h3>
+      <p class="desc">Period-over-period change (the <i>Delta</i> columns) — how much was billed each month.</p>
+      <div id="c_delta"></div>
+      <div class="legend" id="l_delta"></div>
+    </div>
+
+    <div class="card span12">
+      <h3>Detailed PO &amp; Budget Health Table</h3>
+      <p class="desc">Click any column header to sort. RAG cells flag risk; <span class="pill X">Critical</span> = both budget and PO overspent.</p>
+      <div class="scrolly"><table class="rag" id="tbl"></table></div>
+    </div>
+  </div>
+</div>
+
+<footer class="app">
+  <details open>
+    <summary>Methodology &amp; definitions</summary>
+    <div class="note" style="font-size:12px;line-height:1.7">
+      <b>Calculations</b> &nbsp;·&nbsp;
+      <code>Budget Variance = New SOV Budget − Current Committed</code> &nbsp;·&nbsp;
+      <code>Budget Variance % = Budget Variance ÷ New SOV Budget</code> &nbsp;·&nbsp;
+      <code>PO Headroom = Current Committed − Invoiced To Date</code> &nbsp;·&nbsp;
+      <code>PO Headroom % = PO Headroom ÷ Current Committed</code>.
+      All values are recomputed from the base columns for consistency.<br>
+      <b>RAG logic</b> &nbsp;·&nbsp; <i>Budget</i>: Red if committed &gt; budget; Amber if variance % below the amber threshold; else Green. &nbsp;
+      <i>PO Headroom</i>: Red if invoiced &gt; committed; Amber if headroom % below the amber threshold; else Green. &nbsp;
+      <b>Critical</b> = both overspent (committed &gt; budget <i>and</i> invoiced &gt; committed). Thresholds are adjustable in the toolbar.<br>
+      <b>Discipline mapping</b> (keyword-based, in order): <i>Construction Management</i> (“management”, “CM”) → <i>Engineering</i> (“engineering”, “design”) →
+      <i>Mechanical Equipment</i> (“mechanical”, “equipment”, “rack”, “fabric”, “structure”, “pemb”, “tank”, “veolia”, “air liquide”) →
+      <i>Construction</i> (“construction”, “civil”, “install”, “startup”, “testing”, “instrument”, “bldg”) → else <i>Other</i>.<br>
+      <b>Column handling</b> — trailing/double spaces (<code>Current Committed </code>, <code>Total Billed&nbsp;&nbsp;to Date</code>) and pandas <code>.1</code> / <code>Unnamed: N</code> artifacts are cleaned automatically; columns are matched by fuzzy name so minor header drift is tolerated.
+    </div>
+  </details>
+</footer>
+
+<script>
+/* =========================================================================
+   Linden RE — PO & Budget Health Dashboard
+   Zero-dependency: custom CSV parser + hand-rolled SVG charts.
+   ========================================================================= */
+
+/* ---------- number / format utils ---------- */
+function parseNumber(v){
+  if(v===null||v===undefined) return null;
+  if(typeof v==='number') return isFinite(v)?v:null;
+  let s=String(v).trim();
+  if(s===''||s==='-'||s==='—'||/^n\/?a$/i.test(s)) return null;
+  let neg=false;
+  if(/^\(.*\)$/.test(s)){neg=true;s=s.slice(1,-1);}            // (1,234) -> negative
+  s=s.replace(/[$,%\s]/g,'').replace(/,/g,'');
+  if(/-/.test(s)) neg=true;
+  s=s.replace(/[^0-9.]/g,'');
+  if(s===''||s==='.') return null;
+  let n=parseFloat(s);
+  if(!isFinite(n)) return null;
+  return neg?-n:n;
+}
+function isPctText(v){ return typeof v==='string' && /%/.test(v); }
+function fmtMoney(n){
+  if(n===null||n===undefined||!isFinite(n)) return '—';
+  const a=Math.abs(n), sign=n<0?'-':'';
+  if(a>=1e9) return sign+'$'+(a/1e9).toFixed(2)+'B';
+  if(a>=1e6) return sign+'$'+(a/1e6).toFixed(2)+'M';
+  if(a>=1e3) return sign+'$'+(a/1e3).toFixed(1)+'k';
+  return sign+'$'+a.toFixed(0);
+}
+function fmtMoneyFull(n){
+  if(n===null||n===undefined||!isFinite(n)) return '—';
+  const sign=n<0?'-':'';
+  return sign+'$'+Math.abs(n).toLocaleString(undefined,{maximumFractionDigits:0});
+}
+function fmtPct(n,d){ if(n===null||n===undefined||!isFinite(n)) return '—'; return (n*100).toFixed(d===undefined?1:d)+'%'; }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function clamp(x,a,b){ return Math.max(a,Math.min(b,x)); }
+
+/* ---------- CSV parser (RFC4180-ish: quotes, embedded commas/newlines) ---------- */
+function parseCSV(text){
+  text=String(text).replace(/^﻿/,'');                 // strip BOM
+  const rows=[]; let row=[], field='', i=0, q=false, n=text.length;
+  while(i<n){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){field+='"';i+=2;continue;} q=false;i++;continue; }
+      field+=c;i++;continue;
+    }
+    if(c==='"'){ q=true;i++;continue; }
+    if(c===','){ row.push(field);field='';i++;continue; }
+    if(c==='\r'){ i++;continue; }
+    if(c==='\n'){ row.push(field);rows.push(row);row=[];field='';i++;continue; }
+    field+=c;i++;
+  }
+  row.push(field); rows.push(row);
+  // drop fully-empty trailing rows
+  while(rows.length && rows[rows.length-1].every(x=>String(x).trim()==='')) rows.pop();
+  return rows;
+}
+
+/* ---------- header cleaning ---------- */
+function cleanHeader(h){ return String(h==null?'':h).replace(/ /g,' ').replace(/\s+/g,' ').trim(); }
+function normKey(h){ return cleanHeader(h).toLowerCase().replace(/\.\d+$/,'').replace(/[^a-z0-9 %]/g,'').replace(/\s+/g,' ').trim(); }
+
+/* Detect the meaningful columns from a header row (by fuzzy normalized name). */
+function detectColumns(headers){
+  const keys=headers.map(normKey);
+  const find=(pred)=>{ for(let i=0;i<keys.length;i++){ if(pred(keys[i],i)) return i; } return -1; };
+  const findAll=(pred)=>{ const out=[]; for(let i=0;i<keys.length;i++){ if(pred(keys[i],i)) out.push(i); } return out; };
+
+  const idx={};
+  idx.name = find(k=>k.includes('linden')) ; if(idx.name<0) idx.name=0;       // line-item id (col 0)
+  idx.description = find(k=>k.includes('description'));
+  idx.budget = find(k=>k.includes('new sov budget'));
+  if(idx.budget<0) idx.budget = find(k=>k.includes('sov budget')||k==='new sov budget breakdown'||k.includes('budget breakdown'));
+  idx.committed = find(k=>k.includes('current committed')||k==='committed');
+  idx.perInvoice = find(k=>k.includes('per invoice')||k.includes('estimate'));
+  idx.invoiced = find(k=>k.includes('invoiced to date'));
+  if(idx.invoiced<0) idx.invoiced = find(k=>k==='invoiced'||k.includes('invoiced'));
+  idx.poComment = find(k=>k.includes('po health'));
+  idx.comments = find(k=>k==='comments'||(k.includes('comment')&&!k.includes('health')));
+  idx.deltas = findAll(k=>k.startsWith('delta'));
+  idx.totalBilled = findAll(k=>k.includes('total billed'));
+  return {idx, keys};
+}
+
+/* Try to attach month labels to delta / total-billed series. */
+function monthLabels(deltaHeaders){
+  // From "Delta - Apr vs Mar 26" pull "Apr 26"; year may sit on the 2nd month.
+  return deltaHeaders.map(h=>{
+    const clean=cleanHeader(h);
+    const m=clean.match(/-\s*([A-Za-z]{3,9})\.?\s*(\d{2,4})?\s*vs/i);
+    if(m){
+      let yr=m[2]; if(!yr){ const ym=clean.match(/(\d{2,4})\s*$/); yr=ym?ym[1]:''; }
+      return (m[1]+' '+(yr||'')).trim();
+    }
+    return clean;
+  });
+}
+
+/* ---------- discipline classifier ---------- */
+function classifyDiscipline(name){
+  const s=String(name||'').toLowerCase();
+  if(/manage|\bcm\b/.test(s)) return 'Construction Management';
+  if(/engineer|design/.test(s)) return 'Engineering';
+  if(/mechanic|equip|rack|fabric|structure|pemb|tank|veolia|air liquide/.test(s)) return 'Mechanical Equipment';
+  if(/construct|civil|install|startup|start-up|testing|instrument|bldg|building/.test(s)) return 'Construction';
+  return 'Other';
+}
+
+/* ---------- normalize parsed CSV -> records ---------- */
+function normalizeRows(rows){
+  if(!rows||rows.length<2) return [];
+  // find header row: first row that contains a recognizable financial header
+  let hr=0;
+  for(let i=0;i<Math.min(rows.length,6);i++){
+    const ks=rows[i].map(normKey);
+    if(ks.some(k=>k.includes('committed')||k.includes('sov budget')||k.includes('invoiced'))){ hr=i; break; }
+  }
+  const headers=rows[hr];
+  const {idx}=detectColumns(headers);
+  const tbLabels = idx.totalBilled.map((c,i)=>{
+    const h=cleanHeader(headers[c]); const base='Total Billed to Date';
+    return h && h.toLowerCase()!==base.toLowerCase() ? h : 'Snapshot '+(i+1);
+  });
+  const dLabels = monthLabels(idx.deltas.map(c=>headers[c]));
+  const recs=[];
+  for(let r=hr+1;r<rows.length;r++){
+    const row=rows[r];
+    const name=cleanHeader(row[idx.name]);
+    if(!name) continue;
+    if(/^(total|grand total|sum)\b/i.test(name)) continue;         // skip totals rows
+    const budget=parseNumber(row[idx.budget]);
+    const committed=parseNumber(row[idx.committed]);
+    const invoiced=idx.invoiced>=0?parseNumber(row[idx.invoiced]):null;
+    // skip rows with no financial signal at all
+    if(budget===null && committed===null && invoiced===null) continue;
+    const monthly=idx.totalBilled.map((c,i)=>({label:tbLabels[i], value:parseNumber(row[c])}));
+    const deltas=idx.deltas.map((c,i)=>({label:dLabels[i]||('Δ'+(i+1)), value:parseNumber(row[c])}));
+    recs.push({
+      name,
+      description: idx.description>=0?cleanHeader(row[idx.description]):'',
+      perInvoice: idx.perInvoice>=0?cleanHeader(row[idx.perInvoice]):'',
+      poComment: idx.poComment>=0?cleanHeader(row[idx.poComment]):'',
+      comments: idx.comments>=0?cleanHeader(row[idx.comments]):'',
+      budget, committed,
+      invoiced: invoiced!==null?invoiced:(monthly.length?monthly[monthly.length-1].value:null),
+      monthly, deltas
+    });
+  }
+  return recs;
+}
+
+/* ---------- compute derived fields + RAG ---------- */
+function computeRecord(rec, th){
+  const b=rec.budget, c=rec.committed, inv=rec.invoiced;
+  rec.budgetVar = (b!=null&&c!=null)? b-c : null;
+  rec.budgetVarPct = (b!=null&&c!=null&&b!==0)? (b-c)/b : null;
+  rec.headroom = (c!=null&&inv!=null)? c-inv : null;
+  rec.headroomPct = (c!=null&&inv!=null&&c!==0)? (c-inv)/c : null;
+  rec.discipline = classifyDiscipline(rec.name);
+
+  // Budget RAG
+  if(b!=null&&c!=null){
+    if(c>b) rec.budgetRAG='R';
+    else if(rec.budgetVarPct!=null && rec.budgetVarPct < th.budget) rec.budgetRAG='A';
+    else rec.budgetRAG='G';
+  } else rec.budgetRAG='';
+  // PO Headroom RAG
+  if(c!=null&&inv!=null){
+    if(inv>c) rec.poRAG='R';
+    else if(rec.headroomPct!=null && rec.headroomPct < th.headroom) rec.poRAG='A';
+    else rec.poRAG='G';
+  } else rec.poRAG='';
+  rec.bothOverspent = (b!=null&&c!=null&&inv!=null && c>b && inv>c);
+  const order={'':0,'G':1,'A':2,'R':3};
+  rec.overallRAG = rec.bothOverspent ? 'X' : (order[rec.budgetRAG]>=order[rec.poRAG]?rec.budgetRAG:rec.poRAG);
+  return rec;
+}
+
+/* ---------- aggregate ---------- */
+function aggregate(recs){
+  const sum=k=>recs.reduce((a,r)=>a+(r[k]||0),0);
+  const A={
+    n:recs.length,
+    budget:sum('budget'), committed:sum('committed'), invoiced:sum('invoiced'),
+    headroom:sum('headroom'), budgetVar:sum('budgetVar'),
+    redB:recs.filter(r=>r.budgetRAG==='R').length,
+    redP:recs.filter(r=>r.poRAG==='R').length,
+    critical:recs.filter(r=>r.bothOverspent).length
+  };
+  A.headroomPct = A.committed? A.headroom/A.committed : null;
+  A.budgetVarPct = A.budget? A.budgetVar/A.budget : null;
+  return A;
+}
+
+/* =========================================================================
+   SVG charting (vanilla)
+   ========================================================================= */
+const PALETTE={ R:'#dc2626', A:'#f59e0b', G:'#16a34a', X:'#7f1d1d',
+  disc:{'Construction':'#2563eb','Engineering':'#16a34a','Construction Management':'#0ea5e9','Mechanical Equipment':'#f59e0b','Other':'#94a3b8'},
+  series:['#1e3a5f','#2563eb','#0ea5e9','#14b8a6','#f59e0b','#a855f7'] };
+
+function niceMax(v){
+  if(v<=0) return 1;
+  const e=Math.pow(10,Math.floor(Math.log10(v))); const f=v/e;
+  const nf = f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10;
+  return nf*e;
+}
+function axisTicks(min,max,count){
+  const ticks=[]; const step=(max-min)/count;
+  for(let i=0;i<=count;i++) ticks.push(min+step*i);
+  return ticks;
+}
+
+/* Horizontal bars, supports diverging (negative) values. data:[{label,value,color,sub}] */
+function hbarDiverging(rows, opts){
+  opts=opts||{};
+  const isPct=!!opts.pct;
+  const fmt = opts.fmt || (isPct?(v=>fmtPct(v,1)):(v=>fmtMoney(v)));
+  const W=opts.width||640, rowH=opts.rowH||24, padT=10, padB=34, padL=opts.padL||190, padR=20;
+  const H=padT+padB+rows.length*rowH;
+  let min=Math.min(0,...rows.map(r=>r.value)), max=Math.max(0,...rows.map(r=>r.value));
+  const span=(max-min)||1;
+  const x=v=> padL + ( (v-min)/span )*(W-padL-padR);
+  const zx=x(0);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  // gridlines
+  const ticks=axisTicks(min,max,5);
+  ticks.forEach(t=>{ const gx=x(t); s+=`<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H-padB}" stroke="#eef2f7"/>`;
+    s+=`<text x="${gx.toFixed(1)}" y="${H-padB+14}" font-size="9.5" fill="#94a3b8" text-anchor="middle">${isPct?fmtPct(t,0):fmtMoney(t)}</text>`; });
+  rows.forEach((r,i)=>{
+    const y=padT+i*rowH+3, h=rowH-7;
+    const v=r.value||0; const x0=Math.min(zx,x(v)), w=Math.abs(x(v)-zx);
+    const col=r.color||'#2563eb';
+    s+=`<rect x="${x0.toFixed(1)}" y="${y}" width="${Math.max(0.5,w).toFixed(1)}" height="${h}" rx="2.5" fill="${col}"><title>${esc(r.label)}: ${fmt(v)}${r.sub?' · '+esc(r.sub):''}</title></rect>`;
+    s+=`<text x="${padL-8}" y="${y+h/2+3.5}" font-size="11" fill="#334155" text-anchor="end">${esc(r.label.length>30?r.label.slice(0,29)+'…':r.label)}</text>`;
+    const lx = v>=0 ? x(v)+5 : x(v)-5;
+    s+=`<text x="${lx.toFixed(1)}" y="${y+h/2+3.5}" font-size="10" fill="#475569" text-anchor="${v>=0?'start':'end'}">${fmt(v)}</text>`;
+  });
+  s+=`<line x1="${zx.toFixed(1)}" y1="${padT}" x2="${zx.toFixed(1)}" y2="${H-padB}" stroke="#94a3b8" stroke-width="1"/>`;
+  s+=`</svg>`;
+  return s;
+}
+
+/* Grouped horizontal bars. rows:[{label, parts:[{name,value,color}]}] */
+function hbarGrouped(rows, opts){
+  opts=opts||{};
+  const W=opts.width||640, groupH=opts.groupH||(rows[0]?rows[0].parts.length*13+14:40),
+        padT=10, padB=34, padL=opts.padL||200, padR=58;
+  const H=padT+padB+rows.length*groupH;
+  const max=niceMax(Math.max(1,...rows.flatMap(r=>r.parts.map(p=>p.value||0))));
+  const x=v=> padL + (v/max)*(W-padL-padR);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  axisTicks(0,max,5).forEach(t=>{ const gx=x(t); s+=`<line x1="${gx.toFixed(1)}" y1="${padT}" x2="${gx.toFixed(1)}" y2="${H-padB}" stroke="#eef2f7"/>`;
+    s+=`<text x="${gx.toFixed(1)}" y="${H-padB+14}" font-size="9.5" fill="#94a3b8" text-anchor="middle">${fmtMoney(t)}</text>`; });
+  rows.forEach((r,i)=>{
+    const gy=padT+i*groupH;
+    const bh=Math.max(6,(groupH-12)/r.parts.length - 2);
+    s+=`<text x="${padL-8}" y="${gy+groupH/2+0}" font-size="11" fill="#334155" text-anchor="end">${esc(r.label.length>32?r.label.slice(0,31)+'…':r.label)}</text>`;
+    r.parts.forEach((p,j)=>{
+      const y=gy+4+j*(bh+2), w=x(p.value||0)-padL;
+      s+=`<rect x="${padL}" y="${y.toFixed(1)}" width="${Math.max(0.5,w).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${p.color}"><title>${esc(r.label)} — ${esc(p.name)}: ${fmtMoneyFull(p.value)}</title></rect>`;
+      s+=`<text x="${(padL+w+4).toFixed(1)}" y="${(y+bh/2+3.5).toFixed(1)}" font-size="9" fill="#64748b">${fmtMoney(p.value)}</text>`;
+    });
+  });
+  s+=`</svg>`;
+  return s;
+}
+
+/* Donut. data:[{label,value,color}] */
+function donut(data, opts){
+  opts=opts||{}; const size=opts.size||230, r=size/2-6, ir=r*0.58, cx=size/2, cy=size/2;
+  const total=data.reduce((a,d)=>a+Math.max(0,d.value||0),0)||1;
+  let ang=-Math.PI/2, s=`<svg viewBox="0 0 ${size} ${size}" role="img">`;
+  data.forEach(d=>{
+    const v=Math.max(0,d.value||0); const a2=ang+ (v/total)*Math.PI*2;
+    const large=(a2-ang)>Math.PI?1:0;
+    const x1=cx+r*Math.cos(ang), y1=cy+r*Math.sin(ang), x2=cx+r*Math.cos(a2), y2=cy+r*Math.sin(a2);
+    const xi1=cx+ir*Math.cos(a2), yi1=cy+ir*Math.sin(a2), xi2=cx+ir*Math.cos(ang), yi2=cy+ir*Math.sin(ang);
+    if(v>0){
+      s+=`<path d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} L${xi1.toFixed(1)} ${yi1.toFixed(1)} A${ir} ${ir} 0 ${large} 0 ${xi2.toFixed(1)} ${yi2.toFixed(1)} Z" fill="${d.color}"><title>${esc(d.label)}: ${fmtMoneyFull(d.value)} (${fmtPct(v/total,1)})</title></path>`;
+    }
+    ang=a2;
+  });
+  s+=`<text x="${cx}" y="${cy-4}" font-size="11" fill="#94a3b8" text-anchor="middle">Total</text>`;
+  s+=`<text x="${cx}" y="${cy+14}" font-size="15" font-weight="700" fill="#0f1b2d" text-anchor="middle">${opts.center||fmtMoney(total)}</text>`;
+  s+=`</svg>`;
+  return s;
+}
+
+/* Multi-series line chart. series:[{name,color,values:[..]}], xLabels:[..] */
+function lineChart(series, xLabels, opts){
+  opts=opts||{}; const W=opts.width||640, H=opts.height||280, padT=14, padB=34, padL=58, padR=14;
+  const allV=series.flatMap(s=>s.values.filter(v=>v!=null));
+  const max=niceMax(Math.max(1,...allV));
+  const x=i=> padL + (xLabels.length<=1?0:(i/(xLabels.length-1))*(W-padL-padR));
+  const y=v=> H-padB - (v/max)*(H-padT-padB);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  axisTicks(0,max,5).forEach(t=>{ const gy=y(t); s+=`<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W-padR}" y2="${gy.toFixed(1)}" stroke="#eef2f7"/>`;
+    s+=`<text x="${padL-6}" y="${(gy+3).toFixed(1)}" font-size="9.5" fill="#94a3b8" text-anchor="end">${fmtMoney(t)}</text>`; });
+  xLabels.forEach((l,i)=> s+=`<text x="${x(i).toFixed(1)}" y="${H-padB+14}" font-size="9.5" fill="#94a3b8" text-anchor="middle">${esc(l)}</text>`);
+  series.forEach(se=>{
+    let d=''; se.values.forEach((v,i)=>{ if(v==null) return; d+=(d?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)+' '; });
+    if(d) s+=`<path d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.width||2}" stroke-linejoin="round"/>`;
+    se.values.forEach((v,i)=>{ if(v==null) return; s+=`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${se.width===3?3.5:2.6}" fill="${se.color}"><title>${esc(se.name)} · ${esc(xLabels[i])}: ${fmtMoneyFull(v)}</title></circle>`; });
+  });
+  s+=`</svg>`;
+  return s;
+}
+
+/* Grouped vertical bars. groups:[{label}], series:[{name,color,values:[..]}] */
+function vbarGrouped(groups, series, opts){
+  opts=opts||{}; const W=opts.width||520, H=opts.height||280, padT=14, padB=34, padL=58, padR=12;
+  const max=niceMax(Math.max(1,...series.flatMap(s=>s.values.map(v=>Math.abs(v||0)))));
+  const min=Math.min(0,...series.flatMap(s=>s.values.map(v=>v||0)));
+  const lo=Math.min(0,min), hi=max, span=(hi-lo)||1;
+  const gw=(W-padL-padR)/groups.length; const bw=Math.min(26,(gw-8)/series.length);
+  const y=v=> H-padB - ((v-lo)/span)*(H-padT-padB);
+  let s=`<svg viewBox="0 0 ${W} ${H}" role="img">`;
+  axisTicks(lo,hi,5).forEach(t=>{ const gy=y(t); s+=`<line x1="${padL}" y1="${gy.toFixed(1)}" x2="${W-padR}" y2="${gy.toFixed(1)}" stroke="#eef2f7"/>`;
+    s+=`<text x="${padL-6}" y="${(gy+3).toFixed(1)}" font-size="9.5" fill="#94a3b8" text-anchor="end">${fmtMoney(t)}</text>`; });
+  const zeroY=y(0);
+  groups.forEach((g,gi)=>{
+    const gx=padL+gi*gw+(gw-bw*series.length)/2;
+    series.forEach((se,si)=>{
+      const v=se.values[gi]||0; const yy=Math.min(zeroY,y(v)), h=Math.abs(y(v)-zeroY);
+      s+=`<rect x="${(gx+si*bw).toFixed(1)}" y="${yy.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${Math.max(0.5,h).toFixed(1)}" rx="2" fill="${se.color}"><title>${esc(g.label)} — ${esc(se.name)}: ${fmtMoneyFull(v)}</title></rect>`;
+    });
+    s+=`<text x="${(padL+gi*gw+gw/2).toFixed(1)}" y="${H-padB+14}" font-size="9.5" fill="#94a3b8" text-anchor="middle">${esc(g.label)}</text>`;
+  });
+  s+=`</svg>`;
+  return s;
+}
+function legend(items){ return items.map(it=>`<span><i style="background:${it.color}"></i>${esc(it.label)}</span>`).join(''); }
+
+/* =========================================================================
+   Rendering
+   ========================================================================= */
+let STATE={recs:[], filter:'', sort:{key:'budget',dir:-1}, isDemo:true};
+
+function thresholds(){
+  return { budget:(parseNumber(document.getElementById('thBudget').value)||0)/100,
+           headroom:(parseNumber(document.getElementById('thHeadroom').value)||0)/100 };
+}
+
+function renderAll(){
+  const th=thresholds();
+  STATE.recs.forEach(r=>computeRecord(r,th));
+  const recs=STATE.recs;
+  const f=STATE.filter.toLowerCase();
+  const view = f? recs.filter(r=>r.name.toLowerCase().includes(f)) : recs;
+
+  renderKPIs(aggregate(recs));
+  renderHeadroomPct(view);
+  renderDiscipline(recs);
+  renderBudget(view);
+  renderRagDonuts(recs);
+  renderBudVarPct(view);
+  renderThree(view);
+  renderHeadroomAbs(view);
+  renderLine(recs);
+  renderDelta(recs);
+  renderTable(view);
+}
+
+function renderKPIs(A){
+  const cards=[
+    {k:'Total SOV Budget', v:fmtMoney(A.budget), d:A.n+' line items'},
+    {k:'Total Committed', v:fmtMoney(A.committed), d:fmtPct(A.budget?A.committed/A.budget:null,1)+' of budget'},
+    {k:'Invoiced to Date', v:fmtMoney(A.invoiced), d:fmtPct(A.committed?A.invoiced/A.committed:null,1)+' of committed'},
+    {k:'PO Headroom', v:fmtMoney(A.headroom), d:fmtPct(A.headroomPct,1)+' remaining', cls:A.headroom<0?'bad':(A.headroomPct<thresholds().headroom?'warn':'good')},
+    {k:'Budget Variance', v:fmtMoney(A.budgetVar), d:fmtPct(A.budgetVarPct,1)+' vs budget', cls:A.budgetVar<0?'bad':(A.budgetVarPct<thresholds().budget?'warn':'good')},
+    {k:'Packages at Risk', v:(A.redB+A.redP-A.critical), d:A.critical+' critical · '+A.redB+' budget · '+A.redP+' PO', cls:(A.redB+A.redP)?'bad':'good'}
+  ];
+  document.getElementById('kpis').innerHTML = cards.map(c=>
+    `<div class="kpi ${c.cls||''}"><div class="k">${c.k}</div><div class="v">${c.v}</div><div class="d">${c.d}</div></div>`).join('');
+}
+
+function renderHeadroomPct(recs){
+  const rows=recs.filter(r=>r.headroomPct!=null).sort((a,b)=>b.headroomPct-a.headroomPct)
+    .map(r=>({label:r.name, value:r.headroomPct, color:PALETTE[r.poRAG]||'#2563eb', sub:fmtMoney(r.headroom)}));
+  document.getElementById('c_headroomPct').innerHTML = rows.length?hbarDiverging(rows,{pct:true}):'<p class="muted">No data.</p>';
+}
+
+function renderDiscipline(recs){
+  const want=['Construction','Engineering','Construction Management','Mechanical Equipment','Other'];
+  const map={}; want.forEach(d=>map[d]=0);
+  recs.forEach(r=>{ if(r.invoiced) map[r.discipline]=(map[r.discipline]||0)+r.invoiced; });
+  const data=want.filter(d=>map[d]>0).map(d=>({label:d,value:map[d],color:PALETTE.disc[d]}));
+  document.getElementById('c_disc').innerHTML = data.length?donut(data,{}):'<p class="muted">No invoiced data.</p>';
+  document.getElementById('l_disc').innerHTML = legend(data.map(d=>({label:d.label+' · '+fmtMoney(d.value),color:d.color})));
+}
+
+function renderBudget(recs){
+  const rows=recs.filter(r=>r.budget!=null||r.committed!=null).sort((a,b)=>(b.budget||0)-(a.budget||0))
+    .map(r=>({label:r.name, parts:[
+      {name:'New SOV Budget', value:r.budget||0, color:'#cbd5e1'},
+      {name:'Current Committed', value:r.committed||0, color:PALETTE[r.budgetRAG]||'#2563eb'}
+    ]}));
+  document.getElementById('c_budget').innerHTML = rows.length?hbarGrouped(rows,{groupH:34}):'<p class="muted">No data.</p>';
+}
+
+function renderRagDonuts(recs){
+  const cnt=(key)=>['G','A','R'].map(s=>({s,n:recs.filter(r=>r[key]===s).length}));
+  const lab={G:'Green',A:'Amber',R:'Red'};
+  const mk=(key,el,lel)=>{
+    const data=cnt(key).filter(d=>d.n>0).map(d=>({label:lab[d.s],value:d.n,color:PALETTE[d.s]}));
+    const total=data.reduce((a,d)=>a+d.value,0);
+    document.getElementById(el).innerHTML = total?donut(data,{size:200,center:total+' pkgs'}):'<p class="muted">No data.</p>';
+    document.getElementById(lel).innerHTML = legend(data.map(d=>({label:d.label+' ('+d.value+')',color:d.color})));
+  };
+  mk('budgetRAG','c_ragB','l_ragB');
+  mk('poRAG','c_ragP','l_ragP');
+}
+
+function renderBudVarPct(recs){
+  const rows=recs.filter(r=>r.budgetVarPct!=null).sort((a,b)=>a.budgetVarPct-b.budgetVarPct)
+    .map(r=>({label:r.name, value:r.budgetVarPct, color:r.budgetVarPct<0?PALETTE.R:(r.budgetVarPct<thresholds().budget?PALETTE.A:PALETTE.G), sub:fmtMoney(r.budgetVar)}));
+  document.getElementById('c_budVarPct').innerHTML = rows.length?hbarDiverging(rows,{pct:true}):'<p class="muted">No data.</p>';
+}
+
+function renderThree(recs){
+  const rows=recs.filter(r=>r.budget!=null||r.committed!=null||r.invoiced!=null)
+    .sort((a,b)=>(b.budget||b.committed||0)-(a.budget||a.committed||0))
+    .map(r=>({label:r.name, parts:[
+      {name:'New SOV Budget', value:r.budget||0, color:'#94a3b8'},
+      {name:'Current Committed', value:r.committed||0, color:'#1e3a5f'},
+      {name:'Invoiced to Date', value:r.invoiced||0, color:'#2563eb'}
+    ]}));
+  document.getElementById('c_three').innerHTML = rows.length?hbarGrouped(rows,{groupH:44}):'<p class="muted">No data.</p>';
+}
+
+function renderHeadroomAbs(recs){
+  const rows=recs.filter(r=>r.headroom!=null).sort((a,b)=>b.headroom-a.headroom)
+    .map(r=>({label:r.name, value:r.headroom, color:r.headroom<0?PALETTE.R:'#0f766e'}));
+  document.getElementById('c_headroomAbs').innerHTML = rows.length?hbarDiverging(rows,{}):'<p class="muted">No data.</p>';
+}
+
+function renderLine(recs){
+  // monthly Total Billed snapshots, summed: project total + by discipline
+  const labels = recs.length && recs[0].monthly.length ? recs[0].monthly.map(m=>m.label) : [];
+  if(!labels.length){ document.getElementById('c_line').innerHTML='<p class="muted">No time-series columns found.</p>'; document.getElementById('l_line').innerHTML=''; return; }
+  const sumAt=(filterFn)=> labels.map((_,i)=> recs.filter(filterFn).reduce((a,r)=>a+((r.monthly[i]&&r.monthly[i].value)||0),0));
+  const disc=['Construction','Engineering','Construction Management','Mechanical Equipment'];
+  const series=[{name:'Project Total', color:'#1e3a5f', width:3, values:sumAt(()=>true)}];
+  disc.forEach(d=> series.push({name:d, color:PALETTE.disc[d], values:sumAt(r=>r.discipline===d)}));
+  document.getElementById('c_line').innerHTML = lineChart(series,labels,{});
+  document.getElementById('l_line').innerHTML = legend(series.map(s=>({label:s.name,color:s.color})));
+}
+
+function renderDelta(recs){
+  const labels = recs.length && recs[0].deltas.length ? recs[0].deltas.map(m=>m.label) : [];
+  if(!labels.length){ document.getElementById('c_delta').innerHTML='<p class="muted">No delta columns found.</p>'; document.getElementById('l_delta').innerHTML=''; return; }
+  const disc=['Construction','Engineering','Construction Management','Mechanical Equipment','Other'];
+  const groups=labels.map(l=>({label:l}));
+  const series=disc.map(d=>({name:d, color:PALETTE.disc[d],
+    values: labels.map((_,i)=> recs.filter(r=>r.discipline===d).reduce((a,r)=>a+((r.deltas[i]&&r.deltas[i].value)||0),0)) }))
+    .filter(s=>s.values.some(v=>v));
+  document.getElementById('c_delta').innerHTML = vbarGrouped(groups,series,{});
+  document.getElementById('l_delta').innerHTML = legend(series.map(s=>({label:s.name,color:s.color})));
+}
+
+const COLS=[
+  {key:'name',label:'Package',l:true,fmt:(r)=>`<span title="${esc(r.description||'')}">${esc(r.name)}</span>`},
+  {key:'discipline',label:'Discipline',l:true,fmt:(r)=>`<span class="pill disc">${esc(r.discipline)}</span>`},
+  {key:'budget',label:'SOV Budget',fmt:(r)=>fmtMoneyFull(r.budget)},
+  {key:'committed',label:'Committed',fmt:(r)=>fmtMoneyFull(r.committed)},
+  {key:'invoiced',label:'Invoiced',fmt:(r)=>fmtMoneyFull(r.invoiced)},
+  {key:'budgetVar',label:'Budget Var',fmt:(r)=>fmtMoneyFull(r.budgetVar)},
+  {key:'budgetVarPct',label:'Var %',fmt:(r)=>fmtPct(r.budgetVarPct,1)},
+  {key:'budgetRAG',label:'Budget',fmt:(r)=>r.budgetRAG?`<span class="pill ${r.budgetRAG}">${r.budgetRAG}</span>`:'—'},
+  {key:'headroom',label:'PO Headroom',fmt:(r)=>fmtMoneyFull(r.headroom)},
+  {key:'headroomPct',label:'HR %',fmt:(r)=>fmtPct(r.headroomPct,1)},
+  {key:'poRAG',label:'PO',fmt:(r)=>r.poRAG?`<span class="pill ${r.poRAG}">${r.poRAG}</span>`:'—'},
+  {key:'overallRAG',label:'Overall',fmt:(r)=>r.overallRAG?`<span class="pill ${r.overallRAG}">${r.overallRAG==='X'?'CRIT':r.overallRAG}</span>`:'—'}
+];
+function renderTable(recs){
+  const {key,dir}=STATE.sort;
+  const sorted=[...recs].sort((a,b)=>{
+    let x=a[key],y=b[key];
+    if(typeof x==='string'||typeof y==='string'){ x=String(x||'');y=String(y||''); return dir*x.localeCompare(y); }
+    x=x==null?-Infinity:x; y=y==null?-Infinity:y; return dir*(x-y);
+  });
+  const head=`<thead><tr>${COLS.map(c=>`<th class="${c.l?'l':''}" data-k="${c.key}">${c.label}${STATE.sort.key===c.key?(dir<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
+  const body=`<tbody>${sorted.map(r=>`<tr>${COLS.map(c=>`<td class="${c.l?'l':''}">${c.fmt(r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  const A=aggregate(recs);
+  const foot=`<tfoot><tr>
+    <td class="l">TOTAL (${recs.length})</td><td class="l"></td>
+    <td>${fmtMoneyFull(A.budget)}</td><td>${fmtMoneyFull(A.committed)}</td><td>${fmtMoneyFull(A.invoiced)}</td>
+    <td>${fmtMoneyFull(A.budgetVar)}</td><td>${fmtPct(A.budgetVarPct,1)}</td><td></td>
+    <td>${fmtMoneyFull(A.headroom)}</td><td>${fmtPct(A.headroomPct,1)}</td><td></td><td></td></tr></tfoot>`;
+  const t=document.getElementById('tbl');
+  t.innerHTML=head+body+foot;
+  t.querySelectorAll('th').forEach(th=>th.addEventListener('click',()=>{
+    const k=th.getAttribute('data-k');
+    STATE.sort = STATE.sort.key===k ? {key:k,dir:-STATE.sort.dir} : {key:k,dir:-1};
+    renderTable(STATE.filter? STATE.recs.filter(r=>r.name.toLowerCase().includes(STATE.filter.toLowerCase())) : STATE.recs);
+  }));
+}
+
+/* ---------- export cleaned CSV ---------- */
+function exportCSV(){
+  const cols=['Package','Description','Discipline','New SOV Budget','Current Committed','Invoiced To Date',
+    'Budget Variance','Budget Variance %','PO Headroom','PO Headroom %','Budget RAG','PO RAG','Overall'];
+  const lines=[cols.join(',')];
+  STATE.recs.forEach(r=>{
+    const row=[r.name,r.description,r.discipline,r.budget,r.committed,r.invoiced,r.budgetVar,
+      r.budgetVarPct!=null?(r.budgetVarPct*100).toFixed(2)+'%':'',r.headroom,
+      r.headroomPct!=null?(r.headroomPct*100).toFixed(2)+'%':'',r.budgetRAG,r.poRAG,r.overallRAG]
+      .map(v=>{ v=v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; });
+    lines.push(row.join(','));
+  });
+  const blob=new Blob([lines.join('\n')],{type:'text/csv'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='linden_po_health_cleaned.csv'; a.click();
+}
+
+/* ---------- data loading ---------- */
+function loadFromText(text, label){
+  const recs=normalizeRows(parseCSV(text));
+  if(!recs.length){ alert('Could not find any data rows. Make sure this is the Book3.csv export (with columns like “Current Committed”, “New SOV Budget Breakdown”, “Invoiced To Date”).'); return; }
+  STATE.recs=recs; STATE.isDemo=false;
+  const b=document.getElementById('srcBadge'); b.className='badge live'; b.textContent=(label||'LIVE DATA')+' · '+recs.length+' items';
+  renderAll();
+}
+
+/* ---------- demo dataset (clearly labelled; approximates the pasted charts) ---------- */
+function demoRecords(){
+  // [name, committed($M), headroom%, budgetVar%]  -> budget & invoiced derived
+  const spec=[
+    ['CONSTRUCTION',120,0.111,0.03],
+    ['MECHANICAL EQUIPMENT',60,0.133,0.06],
+    ['CIVIL WORK',35,0.124,0.02],
+    ['VEOLIA EQUIPMENT',28,0.350,0.07],
+    ['CONSTRUCTION MANAGEMENT',25,0.376,0.10],
+    ['ENGINEERING',22,0.237,0.08],
+    ['AIR LIQUIDE EQUIPMENT',20,0.077,0.01],
+    ['INSTRUMENTATION & CONTROL',18,0.872,0.15],
+    ['FABRIC STRUCTURES',16,0.284,0.04],
+    ['MECHANICAL OFF-RACK INSTALL',14,0.475,0.05],
+    ['BAL OF PLANT - ELEC / INSTALL EQPT',12,0.042,0.005],
+    ['BALANCE OF PLANT - MECHANICAL EQUIPMENT',11,0.000,0.00],
+    ['PEMB SUPPLY',10,0.014,0.015],
+    ['BLDG SERVICES',9,0.173,0.03],
+    ['MECHANICAL RACK INSTALL',9,-0.141,-0.08],
+    ['ALLOWANCES',8,0.032,-0.02],
+    ['PEMB INSTALL',7,0.001,-0.01],
+    ['STARTUP & TESTING',6,0.966,0.20],
+    ['OTHER MISC. MECHANICAL',5,0.005,0.00],
+    ['TANKS',4,-0.050,-0.03],
+    ['INSURANCE',3,0.500,0.12]
+  ];
+  const frac=[0.50,0.66,0.80,0.92,1.0];                 // cumulative billed profile
+  const mLabels=['Dec 25','Jan 26','Feb 26','Mar 26','Apr 26'];
+  const dLabels=['Jan 26','Feb 26','Mar 26','Apr 26'];
+  return spec.map(([name,cM,hr,bv])=>{
+    const committed=cM*1e6;
+    const budget=committed/(1-bv);
+    const invoiced=committed*(1-hr);
+    const monthly=frac.map((f,i)=>({label:mLabels[i], value:Math.round(invoiced*f)}));
+    const deltas=dLabels.map((l,i)=>({label:l, value:monthly[i+1].value-monthly[i].value}));
+    return {name, description:'(demo) '+name.toLowerCase(), perInvoice: hr<0?'Invoice':'Estimate',
+      poComment:'', comments:'', budget:Math.round(budget), committed:Math.round(committed),
+      invoiced:Math.round(invoiced), monthly, deltas};
+  });
+}
+function loadDemo(){
+  STATE.recs=demoRecords(); STATE.isDemo=true;
+  const b=document.getElementById('srcBadge'); b.className='badge demo'; b.textContent='DEMO DATA · '+STATE.recs.length+' items';
+  renderAll();
+}
+
+/* ---------- init / wiring ---------- */
+function init(){
+  const dz=document.getElementById('dz'), file=document.getElementById('file');
+  dz.addEventListener('click',()=>file.click());
+  file.addEventListener('change',e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader();
+    rd.onload=()=>loadFromText(rd.result, f.name.replace(/\.csv$/i,'')); rd.readAsText(f); });
+  ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('drag');}));
+  ['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('drag');}));
+  dz.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(!f) return; const rd=new FileReader();
+    rd.onload=()=>loadFromText(rd.result, f.name.replace(/\.csv$/i,'')); rd.readAsText(f); });
+  document.getElementById('pasteBtn').addEventListener('click',()=>{
+    const t=prompt('Paste the full CSV contents (including the header row):'); if(t&&t.trim()) loadFromText(t,'PASTED'); });
+  document.getElementById('demoBtn').addEventListener('click',loadDemo);
+  document.getElementById('printBtn').addEventListener('click',()=>window.print());
+  document.getElementById('csvOut').addEventListener('click',exportCSV);
+  ['thBudget','thHeadroom'].forEach(id=>document.getElementById(id).addEventListener('input',renderAll));
+  document.getElementById('search').addEventListener('input',e=>{ STATE.filter=e.target.value; renderAll(); });
+  loadDemo();
+}
+if(typeof document!=='undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded',init);
+
+/* expose pure logic for headless testing */
+if(typeof window!=='undefined'){
+  window.__M37__={parseNumber,parseCSV,cleanHeader,normKey,detectColumns,classifyDiscipline,
+    normalizeRows,computeRecord,aggregate,demoRecords,
+    hbarDiverging,hbarGrouped,donut,lineChart,vbarGrouped};
+}
+</script>
+</body>
+</html>
