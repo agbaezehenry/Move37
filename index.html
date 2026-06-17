@@ -96,7 +96,7 @@
 <body>
 <header class="app">
   <h1>Linden Renewable Energy — PO &amp; Budget Health Dashboard</h1>
-  <div class="sub">Subcontractor purchase-order tracker · committed vs budget · invoiced-to-date · PO headroom &amp; RAG status</div>
+  <div class="sub">Subcontractor purchase-order tracker · 20 leaf packages (roll-ups excluded) · committed vs budget · invoiced-to-date · PO headroom &amp; RAG · source: Book4.xlsx</div>
 </header>
 
 <div class="wrap">
@@ -107,11 +107,12 @@
       <input type="file" id="file" accept=".csv,text/csv" hidden>
     </label>
     <button class="btn" id="pasteBtn">📋 Paste CSV</button>
-    <button class="btn" id="demoBtn">▶ Load demo data</button>
-    <span class="badge demo" id="srcBadge">DEMO DATA</span>
+    <button class="btn" id="demoBtn">↻ Reload actual data</button>
+    <span class="badge live" id="srcBadge">LINDEN RE · ACTUAL</span>
     <span style="flex:1"></span>
     <div class="ctrl">Budget amber &lt; <input type="number" id="thBudget" value="5" step="0.5">%</div>
-    <div class="ctrl">Headroom amber &lt; <input type="number" id="thHeadroom" value="15" step="0.5">%</div>
+    <div class="ctrl">PO red &lt; <input type="number" id="thPoRed" value="5" step="0.5">%</div>
+    <div class="ctrl">PO amber &lt; <input type="number" id="thPoAmber" value="10" step="0.5">%</div>
     <input type="search" id="search" placeholder="Filter packages…">
     <button class="btn" id="csvOut">⬇ Cleaned CSV</button>
     <button class="btn primary" id="printBtn">🖨 Export / Print</button>
@@ -201,14 +202,17 @@
       <code>Budget Variance % = Budget Variance ÷ New SOV Budget</code> &nbsp;·&nbsp;
       <code>PO Headroom = Current Committed − Invoiced To Date</code> &nbsp;·&nbsp;
       <code>PO Headroom % = PO Headroom ÷ Current Committed</code>.
-      All values are recomputed from the base columns for consistency.<br>
-      <b>RAG logic</b> &nbsp;·&nbsp; <i>Budget</i>: Red if committed &gt; budget; Amber if variance % below the amber threshold; else Green. &nbsp;
-      <i>PO Headroom</i>: Red if invoiced &gt; committed; Amber if headroom % below the amber threshold; else Green. &nbsp;
-      <b>Critical</b> = both overspent (committed &gt; budget <i>and</i> invoiced &gt; committed). Thresholds are adjustable in the toolbar.<br>
-      <b>Discipline mapping</b> (keyword-based, in order): <i>Construction Management</i> (“management”, “CM”) → <i>Engineering</i> (“engineering”, “design”) →
-      <i>Mechanical Equipment</i> (“mechanical”, “equipment”, “rack”, “fabric”, “structure”, “pemb”, “tank”, “veolia”, “air liquide”) →
-      <i>Construction</i> (“construction”, “civil”, “install”, “startup”, “testing”, “instrument”, “bldg”) → else <i>Other</i>.<br>
-      <b>Column handling</b> — trailing/double spaces (<code>Current Committed </code>, <code>Total Billed&nbsp;&nbsp;to Date</code>) and pandas <code>.1</code> / <code>Unnamed: N</code> artifacts are cleaned automatically; columns are matched by fuzzy name so minor header drift is tolerated.
+      All values are recomputed from the base columns for consistency. “Budget” = <i>New SOV Budget Breakdown</i>; the <i>Adjusted Current Approved Budget</i> is shown alongside in the table for reference.<br>
+      <b>RAG logic</b> (matches the traffic-light legend embedded in the workbook) &nbsp;·&nbsp;
+      <i>PO Headroom</i>: <span class="pill G">Green</span> headroom &gt; 10%, <span class="pill A">Amber</span> 5–10%, <span class="pill R">Red</span> &lt; 5% (incl. over-invoiced). &nbsp;
+      <i>Budget</i>: Red if committed &gt; budget; Amber if variance % below the amber threshold; else Green. &nbsp;
+      <b>Critical</b> = both overspent (committed &gt; budget <i>and</i> invoiced &gt; committed). All thresholds are adjustable in the toolbar.<br>
+      <b>SOV hierarchy</b> — the source is a hierarchical Schedule of Values. <code>PROJECT COST</code> ($505.4M) is the grand total and equals
+      <i>Construction Management + Engineering + Construction + Mechanical Equipment</i>. <code>CONSTRUCTION</code> and <code>MECHANICALEQUIPMENT</code> are parent roll-ups of their
+      sub-packages, so they are <b>excluded from package-level charts to prevent double-counting</b>; the leaf packages reconcile to those parents to the dollar.
+      Each leaf's <b>discipline</b> is taken from its place in this hierarchy (not keyword guessing).<br>
+      <b>Time series</b> — snapshot dates read from row 2 of the sheet and ordered chronologically (Dec-25 → Apr-26).
+      <b>Column handling</b> — header row auto-detected; trailing/double spaces and blank/duplicate headers cleaned; currency, parenthesised negatives, and percentages parsed; columns matched by fuzzy name.
     </div>
   </details>
 </footer>
@@ -288,8 +292,10 @@ function detectColumns(headers){
   const idx={};
   idx.name = find(k=>k.includes('linden')) ; if(idx.name<0) idx.name=0;       // line-item id (col 0)
   idx.description = find(k=>k.includes('description'));
-  idx.budget = find(k=>k.includes('new sov budget'));
-  if(idx.budget<0) idx.budget = find(k=>k.includes('sov budget')||k==='new sov budget breakdown'||k.includes('budget breakdown'));
+  idx.discipline = find(k=>k==='discipline'||k.includes('discipline'));
+  idx.budget = find(k=>k.includes('new sov budget')||k==='new sov budget');
+  if(idx.budget<0) idx.budget = find(k=>k.includes('sov budget')||k.includes('budget breakdown'));
+  idx.adj = find(k=>k.includes('adjusted')&&k.includes('budget'));
   idx.committed = find(k=>k.includes('current committed')||k==='committed');
   idx.perInvoice = find(k=>k.includes('per invoice')||k.includes('estimate'));
   idx.invoiced = find(k=>k.includes('invoiced to date'));
@@ -315,7 +321,11 @@ function monthLabels(deltaHeaders){
   });
 }
 
-/* ---------- discipline classifier ---------- */
+/* Parent roll-up rows in the SOV hierarchy — excluded from leaf-level analysis to avoid double counting.
+   (PROJECT COST = CM + ENGINEERING + CONSTRUCTION + MECHANICALEQUIPMENT; the latter two have children.) */
+const AGG_ROLLUPS=new Set(['construction','mechanicalequipment','mechanical equipment','project cost']);
+
+/* ---------- discipline classifier (fallback when no explicit Discipline column) ---------- */
 function classifyDiscipline(name){
   const s=String(name||'').toLowerCase();
   if(/manage|\bcm\b/.test(s)) return 'Construction Management';
@@ -346,21 +356,24 @@ function normalizeRows(rows){
     const row=rows[r];
     const name=cleanHeader(row[idx.name]);
     if(!name) continue;
-    if(/^(total|grand total|sum)\b/i.test(name)) continue;         // skip totals rows
+    if(/^(total|grand total|sum|project cost)\b/i.test(name)) continue;          // skip totals rows
+    if(AGG_ROLLUPS.has(name.toLowerCase())) continue;                            // skip parent roll-ups (avoid double count)
     const budget=parseNumber(row[idx.budget]);
     const committed=parseNumber(row[idx.committed]);
     const invoiced=idx.invoiced>=0?parseNumber(row[idx.invoiced]):null;
     // skip rows with no financial signal at all
-    if(budget===null && committed===null && invoiced===null) continue;
+    if((budget===null||budget===0) && (committed===null||committed===0) && (invoiced===null||invoiced===0)) continue;
     const monthly=idx.totalBilled.map((c,i)=>({label:tbLabels[i], value:parseNumber(row[c])}));
     const deltas=idx.deltas.map((c,i)=>({label:dLabels[i]||('Δ'+(i+1)), value:parseNumber(row[c])}));
+    const disc = idx.discipline>=0?cleanHeader(row[idx.discipline]):'';
     recs.push({
       name,
       description: idx.description>=0?cleanHeader(row[idx.description]):'',
       perInvoice: idx.perInvoice>=0?cleanHeader(row[idx.perInvoice]):'',
       poComment: idx.poComment>=0?cleanHeader(row[idx.poComment]):'',
       comments: idx.comments>=0?cleanHeader(row[idx.comments]):'',
-      budget, committed,
+      discipline: disc||undefined,
+      budget, adjBudget: idx.adj>=0?parseNumber(row[idx.adj]):null, committed,
       invoiced: invoiced!==null?invoiced:(monthly.length?monthly[monthly.length-1].value:null),
       monthly, deltas
     });
@@ -375,18 +388,20 @@ function computeRecord(rec, th){
   rec.budgetVarPct = (b!=null&&c!=null&&b!==0)? (b-c)/b : null;
   rec.headroom = (c!=null&&inv!=null)? c-inv : null;
   rec.headroomPct = (c!=null&&inv!=null&&c!==0)? (c-inv)/c : null;
-  rec.discipline = classifyDiscipline(rec.name);
+  rec.discipline = rec.discipline || classifyDiscipline(rec.name);
 
-  // Budget RAG
+  // Budget RAG: Red if committed > budget; Amber if variance % below threshold; else Green.
   if(b!=null&&c!=null){
     if(c>b) rec.budgetRAG='R';
     else if(rec.budgetVarPct!=null && rec.budgetVarPct < th.budget) rec.budgetRAG='A';
     else rec.budgetRAG='G';
   } else rec.budgetRAG='';
-  // PO Headroom RAG
+  // PO Headroom RAG (file legend: Green > amber%, Amber red%–amber%, Red < red%, incl. over-invoiced).
   if(c!=null&&inv!=null){
-    if(inv>c) rec.poRAG='R';
-    else if(rec.headroomPct!=null && rec.headroomPct < th.headroom) rec.poRAG='A';
+    const p=rec.headroomPct;
+    if(p==null) rec.poRAG='';
+    else if(p < th.poRed) rec.poRAG='R';
+    else if(p < th.poAmber) rec.poRAG='A';
     else rec.poRAG='G';
   } else rec.poRAG='';
   rec.bothOverspent = (b!=null&&c!=null&&inv!=null && c>b && inv>c);
@@ -400,7 +415,7 @@ function aggregate(recs){
   const sum=k=>recs.reduce((a,r)=>a+(r[k]||0),0);
   const A={
     n:recs.length,
-    budget:sum('budget'), committed:sum('committed'), invoiced:sum('invoiced'),
+    budget:sum('budget'), adj:sum('adjBudget'), committed:sum('committed'), invoiced:sum('invoiced'),
     headroom:sum('headroom'), budgetVar:sum('budgetVar'),
     redB:recs.filter(r=>r.budgetRAG==='R').length,
     redP:recs.filter(r=>r.poRAG==='R').length,
@@ -557,8 +572,8 @@ function legend(items){ return items.map(it=>`<span><i style="background:${it.co
 let STATE={recs:[], filter:'', sort:{key:'budget',dir:-1}, isDemo:true};
 
 function thresholds(){
-  return { budget:(parseNumber(document.getElementById('thBudget').value)||0)/100,
-           headroom:(parseNumber(document.getElementById('thHeadroom').value)||0)/100 };
+  const pct=id=>{ const e=document.getElementById(id); return (e?parseNumber(e.value):0||0)/100; };
+  return { budget:pct('thBudget'), poRed:pct('thPoRed'), poAmber:pct('thPoAmber') };
 }
 
 function renderAll(){
@@ -586,7 +601,7 @@ function renderKPIs(A){
     {k:'Total SOV Budget', v:fmtMoney(A.budget), d:A.n+' line items'},
     {k:'Total Committed', v:fmtMoney(A.committed), d:fmtPct(A.budget?A.committed/A.budget:null,1)+' of budget'},
     {k:'Invoiced to Date', v:fmtMoney(A.invoiced), d:fmtPct(A.committed?A.invoiced/A.committed:null,1)+' of committed'},
-    {k:'PO Headroom', v:fmtMoney(A.headroom), d:fmtPct(A.headroomPct,1)+' remaining', cls:A.headroom<0?'bad':(A.headroomPct<thresholds().headroom?'warn':'good')},
+    {k:'PO Headroom', v:fmtMoney(A.headroom), d:fmtPct(A.headroomPct,1)+' remaining', cls:A.headroomPct<thresholds().poRed?'bad':(A.headroomPct<thresholds().poAmber?'warn':'good')},
     {k:'Budget Variance', v:fmtMoney(A.budgetVar), d:fmtPct(A.budgetVarPct,1)+' vs budget', cls:A.budgetVar<0?'bad':(A.budgetVarPct<thresholds().budget?'warn':'good')},
     {k:'Packages at Risk', v:(A.redB+A.redP-A.critical), d:A.critical+' critical · '+A.redB+' budget · '+A.redP+' PO', cls:(A.redB+A.redP)?'bad':'good'}
   ];
@@ -682,6 +697,7 @@ const COLS=[
   {key:'name',label:'Package',l:true,fmt:(r)=>`<span title="${esc(r.description||'')}">${esc(r.name)}</span>`},
   {key:'discipline',label:'Discipline',l:true,fmt:(r)=>`<span class="pill disc">${esc(r.discipline)}</span>`},
   {key:'budget',label:'SOV Budget',fmt:(r)=>fmtMoneyFull(r.budget)},
+  {key:'adjBudget',label:'Adj Approved',fmt:(r)=>fmtMoneyFull(r.adjBudget)},
   {key:'committed',label:'Committed',fmt:(r)=>fmtMoneyFull(r.committed)},
   {key:'invoiced',label:'Invoiced',fmt:(r)=>fmtMoneyFull(r.invoiced)},
   {key:'budgetVar',label:'Budget Var',fmt:(r)=>fmtMoneyFull(r.budgetVar)},
@@ -702,11 +718,10 @@ function renderTable(recs){
   const head=`<thead><tr>${COLS.map(c=>`<th class="${c.l?'l':''}" data-k="${c.key}">${c.label}${STATE.sort.key===c.key?(dir<0?' ▾':' ▴'):''}</th>`).join('')}</tr></thead>`;
   const body=`<tbody>${sorted.map(r=>`<tr>${COLS.map(c=>`<td class="${c.l?'l':''}">${c.fmt(r)}</td>`).join('')}</tr>`).join('')}</tbody>`;
   const A=aggregate(recs);
-  const foot=`<tfoot><tr>
-    <td class="l">TOTAL (${recs.length})</td><td class="l"></td>
-    <td>${fmtMoneyFull(A.budget)}</td><td>${fmtMoneyFull(A.committed)}</td><td>${fmtMoneyFull(A.invoiced)}</td>
-    <td>${fmtMoneyFull(A.budgetVar)}</td><td>${fmtPct(A.budgetVarPct,1)}</td><td></td>
-    <td>${fmtMoneyFull(A.headroom)}</td><td>${fmtPct(A.headroomPct,1)}</td><td></td><td></td></tr></tfoot>`;
+  const totals={ name:'TOTAL ('+recs.length+')', budget:fmtMoneyFull(A.budget), adjBudget:fmtMoneyFull(A.adj),
+    committed:fmtMoneyFull(A.committed), invoiced:fmtMoneyFull(A.invoiced), budgetVar:fmtMoneyFull(A.budgetVar),
+    budgetVarPct:fmtPct(A.budgetVarPct,1), headroom:fmtMoneyFull(A.headroom), headroomPct:fmtPct(A.headroomPct,1) };
+  const foot=`<tfoot><tr>${COLS.map(c=>`<td class="${c.l?'l':''}">${totals[c.key]||''}</td>`).join('')}</tr></tfoot>`;
   const t=document.getElementById('tbl');
   t.innerHTML=head+body+foot;
   t.querySelectorAll('th').forEach(th=>th.addEventListener('click',()=>{
@@ -718,11 +733,11 @@ function renderTable(recs){
 
 /* ---------- export cleaned CSV ---------- */
 function exportCSV(){
-  const cols=['Package','Description','Discipline','New SOV Budget','Current Committed','Invoiced To Date',
+  const cols=['Package','Discipline','New SOV Budget','Adjusted Current Approved Budget','Current Committed','Invoiced To Date',
     'Budget Variance','Budget Variance %','PO Headroom','PO Headroom %','Budget RAG','PO RAG','Overall'];
   const lines=[cols.join(',')];
   STATE.recs.forEach(r=>{
-    const row=[r.name,r.description,r.discipline,r.budget,r.committed,r.invoiced,r.budgetVar,
+    const row=[r.name,r.discipline,r.budget,r.adjBudget,r.committed,r.invoiced,r.budgetVar,
       r.budgetVarPct!=null?(r.budgetVarPct*100).toFixed(2)+'%':'',r.headroom,
       r.headroomPct!=null?(r.headroomPct*100).toFixed(2)+'%':'',r.budgetRAG,r.poRAG,r.overallRAG]
       .map(v=>{ v=v==null?'':String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; });
@@ -735,55 +750,33 @@ function exportCSV(){
 /* ---------- data loading ---------- */
 function loadFromText(text, label){
   const recs=normalizeRows(parseCSV(text));
-  if(!recs.length){ alert('Could not find any data rows. Make sure this is the Book3.csv export (with columns like “Current Committed”, “New SOV Budget Breakdown”, “Invoiced To Date”).'); return; }
+  if(!recs.length){ alert('Could not find any data rows. Use the cleaned CSV export, or a sheet with columns like “Current Committed”, “New SOV Budget”, “Invoiced To Date”. (Tip: for the raw Book4 layout, export the cleaned CSV first — the parent roll-up rows are otherwise excluded automatically.)'); return; }
   STATE.recs=recs; STATE.isDemo=false;
   const b=document.getElementById('srcBadge'); b.className='badge live'; b.textContent=(label||'LIVE DATA')+' · '+recs.length+' items';
   renderAll();
 }
 
-/* ---------- demo dataset (clearly labelled; approximates the pasted charts) ---------- */
-function demoRecords(){
-  // [name, committed($M), headroom%, budgetVar%]  -> budget & invoiced derived
-  const spec=[
-    ['CONSTRUCTION',120,0.111,0.03],
-    ['MECHANICAL EQUIPMENT',60,0.133,0.06],
-    ['CIVIL WORK',35,0.124,0.02],
-    ['VEOLIA EQUIPMENT',28,0.350,0.07],
-    ['CONSTRUCTION MANAGEMENT',25,0.376,0.10],
-    ['ENGINEERING',22,0.237,0.08],
-    ['AIR LIQUIDE EQUIPMENT',20,0.077,0.01],
-    ['INSTRUMENTATION & CONTROL',18,0.872,0.15],
-    ['FABRIC STRUCTURES',16,0.284,0.04],
-    ['MECHANICAL OFF-RACK INSTALL',14,0.475,0.05],
-    ['BAL OF PLANT - ELEC / INSTALL EQPT',12,0.042,0.005],
-    ['BALANCE OF PLANT - MECHANICAL EQUIPMENT',11,0.000,0.00],
-    ['PEMB SUPPLY',10,0.014,0.015],
-    ['BLDG SERVICES',9,0.173,0.03],
-    ['MECHANICAL RACK INSTALL',9,-0.141,-0.08],
-    ['ALLOWANCES',8,0.032,-0.02],
-    ['PEMB INSTALL',7,0.001,-0.01],
-    ['STARTUP & TESTING',6,0.966,0.20],
-    ['OTHER MISC. MECHANICAL',5,0.005,0.00],
-    ['TANKS',4,-0.050,-0.03],
-    ['INSURANCE',3,0.500,0.12]
-  ];
-  const frac=[0.50,0.66,0.80,0.92,1.0];                 // cumulative billed profile
-  const mLabels=['Dec 25','Jan 26','Feb 26','Mar 26','Apr 26'];
-  const dLabels=['Jan 26','Feb 26','Mar 26','Apr 26'];
-  return spec.map(([name,cM,hr,bv])=>{
-    const committed=cM*1e6;
-    const budget=committed/(1-bv);
-    const invoiced=committed*(1-hr);
-    const monthly=frac.map((f,i)=>({label:mLabels[i], value:Math.round(invoiced*f)}));
-    const deltas=dLabels.map((l,i)=>({label:l, value:monthly[i+1].value-monthly[i].value}));
-    return {name, description:'(demo) '+name.toLowerCase(), perInvoice: hr<0?'Invoice':'Estimate',
-      poComment:'', comments:'', budget:Math.round(budget), committed:Math.round(committed),
-      invoiced:Math.round(invoiced), monthly, deltas};
-  });
+/* ---------- ACTUAL data, baked from Book4.xlsx (Sheet3) ----------
+   Leaf-level packages only (parent roll-ups CONSTRUCTION / MECHANICALEQUIPMENT / PROJECT COST excluded
+   to avoid double counting). Disciplines come from the SOV hierarchy, not keyword guessing.
+   Snapshot dates from row 2 of the sheet, ordered chronologically Dec-25 → Apr-26.
+   keys: n=name, disc=discipline, sov=New SOV Budget, adj=Adjusted Approved Budget,
+         c=Current Committed, i=Invoiced To Date, pi=Per Invoice/Estimate, po=PO Health comment,
+         m=Total Billed snapshots [Dec,Jan,Feb,Mar,Apr], dl=Delta per month [Jan,Feb,Mar,Apr] */
+const LINDEN_ACTUAL_RAW = [{"n":"CONSTRUCTION MANAGEMENT","disc":"Construction Management","sov":26200660.0,"adj":15073089.0,"c":26200660.0,"i":16352030.0,"pi":"OGCS Assumed","po":"Committed value remains 0.0% below the New SOV budget, with 37.6% ($9.85m) still to invoice.","m":[14267134.0,14788358.0,15309582.0,15830806.0,16352030.0],"dl":[521224.0,521224.0,521224.0,521224.0]},{"n":"ENGINEERING","disc":"Engineering","sov":15212346.0,"adj":8919452.0,"c":15212346.0,"i":11611468.0,"pi":"March/ April Inv 26","po":"Committed value remains 0.0% below the New SOV budget, with 23.7% ($3.60m) still to invoice.","m":[9289112.0,9530951.0,9602090.0,11366439.0,11611468.0],"dl":[241839.0,71139.0,1764349.0,245029.0]},{"n":"VEOLIA EQUIPMENT","disc":"Mechanical Equipment","sov":47064138.0,"adj":34280800.0,"c":41538141.68,"i":32507918.0,"pi":"OGCS Estimate","po":"Committed value remains 11.7% below the New SOV budget, with 35.0% ($14.56m) still to invoice.","m":[29892858.0,29892858.0,29892858.0,29892858.0,32507918.0],"dl":[0.0,0.0,0.0,2615060.0]},{"n":"AIR LIQUIDE EQUIPMENT","disc":"Mechanical Equipment","sov":14585745.0,"adj":14085745.0,"c":14085745.0,"i":12995929.0,"pi":"OGCS Estimated","po":"Committed value remains 3.4% below the New SOV budget, with 7.7% ($1.09m) still to invoice.","m":[12826382.0,12826382.0,12826382.0,12826382.0,12995929.0],"dl":[0.0,0.0,0.0,169547.0]},{"n":"BALANCE OF PLANT - MECHANICAL EQUIPMENT","disc":"Mechanical Equipment","sov":13458058.0,"adj":7517096.0,"c":13500000.0,"i":13497454.0,"pi":"OGCS Assumed","po":"Committed value is nearly fully drawn; only 0.0% ($2.5k) remains to invoice. Commitment is 0.3% above the New SOV budget.","m":[8181529.0,8932268.0,9092762.0,12736655.0,13497454.0],"dl":[750739.0,160494.0,3643893.0,760799.0]},{"n":"BAL OF PLANT - ELEC/  INSTALL EQPT","disc":"Mechanical Equipment","sov":10658405.0,"adj":10372453.0,"c":10372453.0,"i":9934085.0,"pi":"OGCS Assumed","po":"Committed value is nearly fully drawn; only 4.2% ($438.4k) remains to invoice. Commitment is still 2.7% below the New SOV budget.","m":[9569255.0,9626564.0,9626584.0,9706715.0,9934085.0],"dl":[57309.0,20.0,80131.0,227370.0]},{"n":"CIVIL WORK","disc":"Construction","sov":88921650.0,"adj":59855446.0,"c":81262150.0,"i":71208168.0,"pi":"April -26 Invoice","po":"Committed value remains 8.6% below the New SOV budget, with 12.4% ($10.05m) still to invoice.","m":[66312779.0,67975593.0,69364184.0,70257655.0,71208168.0],"dl":[1662814.0,1388591.0,893471.0,950513.0]},{"n":"TANKS","disc":"Construction","sov":24490196.0,"adj":24210806.0,"c":24275862.0,"i":24275863.0,"pi":"Mar -26 Invoice","po":"Committed value has been exceeded by 0.0%; invoices are ahead of commitment by $1. Commitment is still 0.9% below the New SOV budget.","m":[23694709.0,24055028.0,24247193.0,24275863.0,24275863.0],"dl":[360319.0,192165.0,28670.0,0.0]},{"n":"PEMB SUPPLY","disc":"Construction","sov":3791217.0,"adj":3745219.0,"c":3745219.0,"i":3691216.0,"pi":"OGCS Assumed","po":"Committed value is nearly fully drawn; only 1.4% ($54.0k) remains to invoice. Commitment is still 1.2% below the New SOV budget.","m":[3633575.0,3691216.0,3691216.0,3691216.0,3691216.0],"dl":[57641.0,0.0,0.0,0.0]},{"n":"PEMB INSTALL","disc":"Construction","sov":3787032.0,"adj":3565000.0,"c":4767854.04,"i":4765436.0,"pi":"Mar -26 Invoice","po":"Committed value is nearly fully drawn; only 0.1% ($2.4k) remains to invoice. Commitment is 25.9% above the New SOV budget.","m":[3604903.0,3672115.0,4020793.0,4405633.0,4765436.0],"dl":[67212.0,348678.0,384840.0,359803.0]},{"n":"BLDG SERVICES","disc":"Construction","sov":3397000.0,"adj":2885000.0,"c":3720495.7,"i":3078270.0,"pi":"April -26 Invoice","po":"Committed value remains 9.5% above the New SOV budget, with 17.3% ($642.2k) still to invoice.","m":[2005762.0,2430591.0,2510914.0,2834687.0,3078270.0],"dl":[424829.0,80323.0,323773.0,243583.0]},{"n":"FABRICSTRUCTURES","disc":"Construction","sov":2490336.0,"adj":2352826.0,"c":2352826.0,"i":1685755.0,"pi":"OGCS Assumed","po":"Committed value remains 5.5% below the New SOV budget, with 28.4% ($667.1k) still to invoice.","m":[1612474.0,1640361.0,1645528.0,1673324.0,1685755.0],"dl":[27887.0,5167.0,27796.0,12431.0]},{"n":"MECHANICALRACK INSTALL","disc":"Construction","sov":116012441.0,"adj":44010000.0,"c":97846239.0,"i":68382105.0,"pi":"April -26 Invoice","po":"Committed value remains 15.7% below the New SOV budget, with 17.7% ($17.36m) still to invoice.","m":[53301950.0,63994306.0,74090366.0,85259822.0,98651031.0],"dl":[10692356.0,10096060.0,11169456.0,13391209.0]},{"n":"MECHANICALOFF-RACK INSTALL","disc":"Construction","sov":65508338.0,"adj":13116000.0,"c":43135908.84,"i":22646737.0,"pi":"April -26 Invoice","po":"Committed value remains 34.2% below the New SOV budget, with 47.5% ($20.49m) still to invoice.","m":[5466398.0,8923312.0,12238092.0,16685958.0,22646737.0],"dl":[3456914.0,3314780.0,4447866.0,5960779.0]},{"n":"OTHER MISC. MECHANICAL","disc":"Construction","sov":7661000.0,"adj":3672000.0,"c":7661000.0,"i":7622189.0,"pi":"OGCS Assumed","po":"Committed value is nearly fully drawn; only 0.5% ($38.8k) remains to invoice. Commitment is aligned with the New SOV budget.","m":[7622189.0,7622189.0,7622189.0,7622189.0,7622189.0],"dl":[0.0,0.0,0.0,0.0]},{"n":"ELECTRICAL INSTALL","disc":"Construction","sov":50569674.0,"adj":13956814.0,"c":13956814.0,"i":15921066.0,"pi":"OGCS Assumed","po":"Committed value has been exceeded by 14.1%; invoices are ahead of commitment by $1.96m. Commitment is still 72.4% below the New SOV budget.","m":[13956814.0,9118741.0,9594741.0,12686541.0,15921066.0],"dl":[-4838073.0,476000.0,3091800.0,3234525.0]},{"n":"ELECTRICAL EQUIPMENT INSTALL","disc":"Construction","sov":2668419.0,"adj":null,"c":null,"i":null,"pi":"","po":"No committed value is captured on this header line, so PO health cannot yet be assessed.","m":[0.0,0.0,0.0,0.0,0.0],"dl":[0.0,0.0,0.0,0.0]},{"n":"INSTRUMENTATION & CONTROL","disc":"Construction","sov":1186023.0,"adj":1186023.0,"c":762520.0,"i":97700.0,"pi":"April -26 Invoice","po":"Committed value remains 35.7% below the New SOV budget, with 87.2% ($664.8k) still to invoice.","m":[null,17000.0,25000.0,32000.0,97700.0],"dl":[17000.0,8000.0,7000.0,65700.0]},{"n":"STARTUP & TESTING","disc":"Construction","sov":7742000.0,"adj":1806500.0,"c":1806500.0,"i":60551.0,"pi":"OGCS Assumed","po":"Committed value remains 76.7% below the New SOV budget, with 96.6% ($1.75m) still to invoice.","m":[17046.0,60551.0,60551.0,60551.0,60551.0],"dl":[43505.0,0.0,0.0,0.0]},{"n":"ALLOWANCES","disc":"Other","sov":2525379.0,"adj":2450000.0,"c":2450000.0,"i":2370861.0,"pi":"OGCS Assumed","po":"Committed value is nearly fully drawn; only 3.2% ($79.1k) remains to invoice. Commitment is still 3.0% below the New SOV budget.","m":[null,null,null,null,2370861.0],"dl":[0.0,0.0,0.0,2370861.0]}];
+const MLAB=['Dec 25','Jan 26','Feb 26','Mar 26','Apr 26'];
+const DLAB=['Jan 26','Feb 26','Mar 26','Apr 26'];
+function actualRecords(){
+  return LINDEN_ACTUAL_RAW.map(x=>({
+    name:x.n, discipline:x.disc, description:x.po||'', perInvoice:x.pi||'', poComment:x.po||'', comments:'',
+    budget:x.sov, adjBudget:x.adj, committed:x.c, invoiced:x.i,
+    monthly:(x.m||[]).map((v,i)=>({label:MLAB[i]||('S'+(i+1)), value:v})),
+    deltas:(x.dl||[]).map((v,i)=>({label:DLAB[i]||('Δ'+(i+1)), value:v}))
+  }));
 }
-function loadDemo(){
-  STATE.recs=demoRecords(); STATE.isDemo=true;
-  const b=document.getElementById('srcBadge'); b.className='badge demo'; b.textContent='DEMO DATA · '+STATE.recs.length+' items';
+function loadActual(){
+  STATE.recs=actualRecords(); STATE.isDemo=false;
+  const b=document.getElementById('srcBadge'); b.className='badge live'; b.textContent='LINDEN RE · ACTUAL · '+STATE.recs.length+' packages';
   renderAll();
 }
 
@@ -799,19 +792,19 @@ function init(){
     rd.onload=()=>loadFromText(rd.result, f.name.replace(/\.csv$/i,'')); rd.readAsText(f); });
   document.getElementById('pasteBtn').addEventListener('click',()=>{
     const t=prompt('Paste the full CSV contents (including the header row):'); if(t&&t.trim()) loadFromText(t,'PASTED'); });
-  document.getElementById('demoBtn').addEventListener('click',loadDemo);
+  document.getElementById('demoBtn').addEventListener('click',loadActual);
   document.getElementById('printBtn').addEventListener('click',()=>window.print());
   document.getElementById('csvOut').addEventListener('click',exportCSV);
-  ['thBudget','thHeadroom'].forEach(id=>document.getElementById(id).addEventListener('input',renderAll));
+  ['thBudget','thPoRed','thPoAmber'].forEach(id=>document.getElementById(id).addEventListener('input',renderAll));
   document.getElementById('search').addEventListener('input',e=>{ STATE.filter=e.target.value; renderAll(); });
-  loadDemo();
+  loadActual();
 }
 if(typeof document!=='undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded',init);
 
 /* expose pure logic for headless testing */
 if(typeof window!=='undefined'){
   window.__M37__={parseNumber,parseCSV,cleanHeader,normKey,detectColumns,classifyDiscipline,
-    normalizeRows,computeRecord,aggregate,demoRecords,
+    normalizeRows,computeRecord,aggregate,actualRecords,AGG_ROLLUPS,
     hbarDiverging,hbarGrouped,donut,lineChart,vbarGrouped};
 }
 </script>

@@ -1,36 +1,42 @@
 # Linden Renewable Energy — PO & Budget Health Dashboard
 
-A **single, self-contained HTML dashboard** for in-depth analysis of the
-subcontractor purchase-order (PO) tracker (`Book3.csv`). It analyses PO health,
-budget health, invoiced-to-date by discipline, and RAG status — entirely in the
-browser, with **no internet, server, install, or external libraries** required.
+A **single, self-contained HTML dashboard** for in-depth analysis of the subcontractor
+purchase-order (PO) tracker. It analyses PO health, budget health, invoiced-to-date by
+discipline, and RAG status — entirely in the browser, with **no internet, server, install,
+or external libraries** required.
+
+The **actual project data is baked in** (extracted from `Book4.xlsx` → `Sheet3`), so the
+dashboard shows real numbers the moment you open it.
 
 ## Use it
 
-1. Open **`index.html`** in any modern browser (double-click it — works from disk).
-2. It loads with **demo data** (clearly badged `DEMO DATA`) so every chart renders immediately.
-3. Click **📂 Load your Book3.csv** (or drag-and-drop the file, or **📋 Paste CSV**) to switch to your real data.
-4. **🖨 Export / Print** produces a clean, print-/PDF-ready report for presenting.
-5. **⬇ Cleaned CSV** exports the normalised, calculated dataset.
+1. Open **`index.html`** in any modern browser (double-click — works straight from disk).
+2. It loads the **actual Linden RE data** (badged `LINDEN RE · ACTUAL · 20 packages`).
+3. **🖨 Export / Print** produces a clean, print-/PDF-ready report for presenting.
+4. To analyse an updated extract, use **📂 Load CSV** / drag-drop / **📋 Paste CSV**
+   (use the cleaned CSV layout in `data/linden_book4_clean.csv`).
 
-> Because the original file lives on a local Windows machine, the dashboard
-> reads your CSV **in the browser** rather than bundling it — your data never leaves your computer.
+## Headline numbers (current data)
+
+| Metric | Value |
+|---|---|
+| Total New SOV Budget | **$507.9M** |
+| Total Committed | **$408.7M** (80.5% of budget) |
+| Invoiced to Date | **$322.7M** (79.0% of committed) |
+| PO Headroom | **$86.0M** (21.0% remaining) |
+| Budget Variance | **$96.6M** (19.0% vs budget) |
 
 ## What it shows
 
-**KPI cards** — total SOV budget, committed, invoiced, PO headroom, budget variance, packages at risk.
+**KPI cards** — budget, committed, invoiced, PO headroom, budget variance, packages at risk.
 
 **Visualisations**
 - **PO Headroom % by Package** — `(Committed − Invoiced) ÷ Committed`, RAG-coloured *(requested)*
 - **Invoiced to Date by Discipline** — Construction / Engineering / Construction Management / Mechanical Equipment (+ Other) *(requested)*
 - **Budget Health — New SOV Budget vs Current Committed** — per package, committed bar shaded by RAG *(requested)*
-- **Budget & PO Headroom RAG distributions** *(added)*
-- **Budget Variance % tornado** *(added)*
-- **Budget vs Committed vs Invoiced** overview *(added)*
-- **PO Headroom ($) by package** *(added)*
-- **Cumulative Billed to Date** line (project + by discipline) *(added)*
-- **Monthly Billing Movement** from the Delta columns *(added)*
-- **Detailed sortable RAG table** with totals and `CRIT` flags for packages overspent on both budget *and* PO *(added)*
+- Budget & PO Headroom RAG distributions, Budget-Variance % tornado, Budget·Committed·Invoiced overview,
+  PO Headroom ($), Cumulative Billed-to-Date line (project + by discipline), Monthly Billing Movement, and a
+  **sortable RAG table** (with Adjusted Approved Budget) flagging `CRIT` where a package is overspent on both budget *and* PO.
 
 ## Calculations & RAG logic
 
@@ -41,24 +47,38 @@ browser, with **no internet, server, install, or external libraries** required.
 | PO Headroom | `Current Committed − Invoiced To Date` |
 | PO Headroom % | `PO Headroom ÷ Current Committed` |
 
-- **Budget RAG** — Red if committed > budget; Amber if variance % below the amber threshold; else Green.
-- **PO Headroom RAG** — Red if invoiced > committed; Amber if headroom % below the amber threshold; else Green.
-- **Critical (`X`)** — both overspent: committed > budget **and** invoiced > committed.
-- Amber thresholds are adjustable live in the toolbar (defaults: budget 5%, headroom 15%).
+RAG bands match the **traffic-light legend embedded in the workbook**:
 
-## Data handling (Book3.csv quirks, handled automatically)
+- **PO Headroom** — 🟢 Green > 10% remaining · 🟡 Amber 5–10% · 🔴 Red < 5% (incl. over-invoiced).
+- **Budget** — 🔴 Red if committed > budget; 🟡 Amber if variance % below the amber threshold; 🟢 else Green.
+- **Critical** — both overspent (committed > budget **and** invoiced > committed).
 
-- Trailing/double spaces (`Current Committed `, `Total Billed  to Date`) and pandas `.1` / `Unnamed: N` artifacts are cleaned.
-- Columns are matched by **fuzzy normalised name**, so minor header drift is tolerated.
+All thresholds are adjustable live in the toolbar (defaults: budget 5%, PO red 5%, PO amber 10%).
+
+## The SOV hierarchy (important)
+
+The source is a **hierarchical Schedule of Values with roll-up rows**:
+
+- `PROJECT COST` ($505.4M) is the **grand total** and equals
+  **Construction Management + Engineering + Construction + Mechanical Equipment** — the four disciplines.
+- `CONSTRUCTION` ($378.2M) and `MECHANICALEQUIPMENT` ($85.8M) are **parent roll-ups** of their sub-packages.
+
+These parents and the grand total are **excluded from package-level charts to prevent double-counting**.
+The 20 leaf packages reconcile to their parents **to the dollar** (verified), and each leaf's **discipline is
+taken from its position in this hierarchy** — not keyword guessing. Leaf SOV total ($507.9M) = PROJECT COST +
+ALLOWANCES ($2.5M, tracked outside the rollup).
+
+## Data handling
+
+- Header row, snapshot dates (read from row 2), and columns are auto-detected; the snapshot series is ordered
+  chronologically (Dec-25 → Apr-26).
+- Trailing/double spaces, blank/duplicate headers, and pandas `.1` / `Unnamed:` artifacts are cleaned.
 - Currency (`$1,234,567`), parenthesised negatives (`(2,500)`), and percentages (`12.5%`) all parse correctly.
-- Totals/grand-total rows are skipped; the `Delta` and `Total Billed to Date` series are detected dynamically and their month labels inferred.
-- Derived columns are **recomputed** from the base values for consistency (file values are not trusted blindly).
+- Total / `PROJECT COST` / parent roll-up rows are skipped automatically on import.
+- Derived columns are **recomputed** from the base values for consistency.
 
-**Discipline mapping** is keyword-based (in order): *Construction Management* → *Engineering* →
-*Mechanical Equipment* → *Construction* → *Other*. The rules are in `classifyDiscipline()` in `index.html`
-if you want to retune them.
+## Files
 
-## Implementation
-
-`index.html` is the whole app: vanilla JS with a custom RFC-4180 CSV parser and hand-rolled
-SVG charts (zero dependencies). Pure logic is exposed on `window.__M37__` for headless testing.
+- **`index.html`** — the entire app (vanilla JS, custom CSV parser, hand-rolled SVG charts, zero dependencies).
+  The actual data is baked into `LINDEN_ACTUAL_RAW`; pure logic is exposed on `window.__M37__` for headless testing.
+- **`data/linden_book4_clean.csv`** — the cleaned, leaf-level dataset with explicit Discipline column and dated snapshots.
