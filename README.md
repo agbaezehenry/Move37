@@ -81,4 +81,13 @@ ALLOWANCES ($2.5M, tracked outside the rollup).
 
 - **`index.html`** — the entire app (vanilla JS, custom CSV parser, hand-rolled SVG charts, zero dependencies).
   The actual data is baked into `LINDEN_ACTUAL_RAW`; pure logic is exposed on `window.__M37__` for headless testing.
+- **`Linden_PO_Budget_Health_Analysis.ipynb`** — a **Python + Plotly** notebook that re-implements the same
+  analysis, ready to run on **Google Colab**. The data is embedded so *Run all* works with no upload; an optional
+  `load_from_book4()` cell re-parses a fresh `Book4.xlsx` (header on row 3, snapshot dates on row 2, roll-up
+  exclusion, hierarchy-based disciplines). It renders all charts inline and exports a standalone
+  `linden_dashboard.html` + cleaned CSV. (Highcharter is R-only; Plotly is its Python equivalent.)
 - **`data/linden_book4_clean.csv`** — the cleaned, leaf-level dataset with explicit Discipline column and dated snapshots.
+
+### Run the notebook on Colab
+Upload `Linden_PO_Budget_Health_Analysis.ipynb` to [colab.research.google.com](https://colab.research.google.com)
+(File → Upload notebook), then **Runtime → Run all**.
